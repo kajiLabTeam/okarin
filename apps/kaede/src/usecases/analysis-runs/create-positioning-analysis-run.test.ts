@@ -594,62 +594,68 @@ describe('createPositioningAnalysisRun', () => {
     })
   })
 
-  it('録画開始時のconstraintsとフロアスケールから必須パラメータを補完する', async () => {
-    mocks.findRecording.mockResolvedValue({
-      id: recordingId,
-      floor_id: floorId,
-      organization_id: orgId,
-      constraints: [{ seq: 0, point_type: 'start', x: 120, y: 240, direction: 90 }],
-    })
-    mocks.resolvePipeline.mockResolvedValueOnce({
-      ok: true,
-      value: {
-        pipeline: {
-          ...mockPipeline,
-          definition: {
-            ...mockPipeline.definition,
-            pipeline_id: 'pdr-particle-filter',
-            parameters_schema: {
-              type: 'object',
-              additionalProperties: false,
-              properties: {
-                origin_x: { type: 'integer' },
-                origin_y: { type: 'integer' },
-                initial_direction: { type: 'number' },
-                floor_scale: { type: 'number', exclusiveMinimum: 0 },
+  it.each([undefined, 0.02])(
+    '明示した縮尺を優先し、未指定時に地図版の縮尺を使う (%s)',
+    async (explicitScale) => {
+      mocks.findRecording.mockResolvedValue({
+        id: recordingId,
+        floor_id: floorId,
+        organization_id: orgId,
+        constraints: [{ seq: 0, point_type: 'start', x: 120, y: 240, direction: 90 }],
+      })
+      mocks.resolvePipeline.mockResolvedValueOnce({
+        ok: true,
+        value: {
+          pipeline: {
+            ...mockPipeline,
+            definition: {
+              ...mockPipeline.definition,
+              pipeline_id: 'pdr-particle-filter',
+              parameters_schema: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  origin_x: { type: 'integer' },
+                  origin_y: { type: 'integer' },
+                  initial_direction: { type: 'number' },
+                  floor_scale: { type: 'number', exclusiveMinimum: 0 },
+                },
+                required: ['origin_x', 'origin_y', 'floor_scale'],
               },
-              required: ['origin_x', 'origin_y', 'floor_scale'],
             },
           },
+          recordings: [{ recording_id: recordingId, assets: [], bindings: {}, issues: [] }],
         },
-        recordings: [{ recording_id: recordingId, assets: [], bindings: {}, issues: [] }],
-      },
-    })
+      })
 
-    const result = await createPositioningAnalysisRun(managerActor, orgId, 'derived-parameters', {
-      recording_ids: [recordingId],
-      pipeline_ids: ['pdr-particle-filter'],
-      parameters_by_pipeline: {},
-    })
+      const result = await createPositioningAnalysisRun(managerActor, orgId, 'derived-parameters', {
+        recording_ids: [recordingId],
+        pipeline_ids: ['pdr-particle-filter'],
+        parameters_by_pipeline:
+          explicitScale === undefined
+            ? {}
+            : { 'pdr-particle-filter': { floor_scale: explicitScale } },
+      })
 
-    expect(result).toMatchObject({
-      ok: true,
-      value: { status: 'accepted', item_count: 1 },
-    })
-    expect(mocks.insertItems).toHaveBeenCalledWith(
-      [
-        expect.objectContaining({
-          parameters: {
-            origin_x: 120,
-            origin_y: 240,
-            initial_direction: 90,
-            floor_scale: 0.05,
-          },
-        }),
-      ],
-      expect.anything()
-    )
-  })
+      expect(result).toMatchObject({
+        ok: true,
+        value: { status: 'accepted', item_count: 1 },
+      })
+      expect(mocks.insertItems).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            parameters: {
+              origin_x: 120,
+              origin_y: 240,
+              initial_direction: 90,
+              floor_scale: explicitScale ?? 0.05,
+            },
+          }),
+        ],
+        expect.anything()
+      )
+    }
+  )
 
   it('パイプラインのスキーマにない補完パラメータは追加しない', async () => {
     mocks.findRecording.mockResolvedValue({

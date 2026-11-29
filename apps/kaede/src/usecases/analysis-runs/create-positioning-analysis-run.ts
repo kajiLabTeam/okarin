@@ -402,11 +402,6 @@ export const createPositioningAnalysisRun = async (
                 floor_scale: floor?.scale ?? 0.01,
               }
             : {}),
-          ...((!legacyTrajectory || start) &&
-          floor?.scale != null &&
-          acceptsParameter('floor_scale')
-            ? { floor_scale: floor.scale }
-            : {}),
         },
       }
     })
