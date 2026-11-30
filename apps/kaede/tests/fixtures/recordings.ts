@@ -49,7 +49,7 @@ export const createRecordingFixture = async (
       name: floorName,
       image_object_path: `maps/${building.id}/11111111-1111-4111-8111-111111111111.png`,
     })
-    .returning(['id'])
+    .returning(['id', 'image_object_path'])
     .executeTakeFirstOrThrow()
 
   const pedestrian = await db
