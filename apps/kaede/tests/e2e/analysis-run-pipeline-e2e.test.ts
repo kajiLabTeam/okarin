@@ -11,7 +11,11 @@ import {
 } from '../../src/services/data-assets/index.js'
 import { createDb } from '../../src/services/db/client.js'
 import { clearPipelineCatalogCache } from '../../src/services/nozomi/pipeline-catalog-cache.js'
-import { buildDataAssetObjectKey, resetS3ClientForTests } from '../../src/services/storage/index.js'
+import {
+  buildDataAssetObjectKey,
+  putFloorMapObject,
+  resetS3ClientForTests,
+} from '../../src/services/storage/index.js'
 import { resetDatabase } from '../db/helpers.js'
 import { createRecordingFixture } from '../fixtures/recordings.js'
 import { createStorageClient, putObjectText } from '../storage/support/helpers.js'
@@ -366,6 +370,11 @@ describe('Analysis Run Pipeline E2E Integration', () => {
     const organizationId = fixture1.organizationId
     const floorId = fixture1.floorId
     const recording1Id = fixture1.recordingId
+    const mapPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=',
+      'base64'
+    )
+    await putFloorMapObject(fixture1.floor.image_object_path, 'png', mapPng)
 
     // recording2 は同じ organization と floor を共有
     const fixture2 = await db
