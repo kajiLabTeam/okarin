@@ -257,6 +257,7 @@ describe('createPositioningAnalysisRun', () => {
       id: recordingId,
       floor_id: floorId,
       floor_map_revision_id: 'revision-v1',
+      pedestrian_height_meters: 1.81,
     })
     mocks.findFloor.mockResolvedValue({ id: 'revision-v1', scale: 0.02 })
     const pipeline = structuredClone(mockPipeline)
@@ -268,6 +269,7 @@ describe('createPositioningAnalysisRun', () => {
         origin_y: { type: 'integer', minimum: 0 },
         initial_direction: { type: 'number' },
         floor_scale: { type: 'number' },
+        user_height_m: { type: 'number' },
       },
     }
     const map = {
@@ -320,6 +322,7 @@ describe('createPositioningAnalysisRun', () => {
             origin_y: 20.25,
             initial_direction: 123,
             floor_scale: 0.02,
+            user_height_m: 1.81,
           },
           input_manifest: expect.objectContaining({
             __floor_map__: [map],
@@ -657,11 +660,12 @@ describe('createPositioningAnalysisRun', () => {
     }
   )
 
-  it('パイプラインのスキーマにない補完パラメータは追加しない', async () => {
+  it.each([null, 1.81])('記録時の身長 %s を対応パイプラインだけに渡す', async (height) => {
     mocks.findRecording.mockResolvedValue({
       id: recordingId,
       floor_id: floorId,
       organization_id: orgId,
+      pedestrian_height_meters: height,
       constraints: [{ seq: 0, point_type: 'start', x: 120, y: 240, direction: 90 }],
     })
     mocks.resolvePipeline.mockResolvedValueOnce({
@@ -697,7 +701,14 @@ describe('createPositioningAnalysisRun', () => {
       value: { status: 'accepted', item_count: 1 },
     })
     expect(mocks.insertItems).toHaveBeenCalledWith(
-      [expect.objectContaining({ parameters: { initial_direction: 90 } })],
+      [
+        expect.objectContaining({
+          parameters: {
+            initial_direction: 90,
+            ...(height === null ? {} : { user_height_m: height }),
+          },
+        }),
+      ],
       expect.anything()
     )
   })

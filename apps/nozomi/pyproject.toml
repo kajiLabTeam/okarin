@@ -33,7 +33,7 @@ dev = [
 ]
 
 [tool.uv.sources]
-rikka = { git = "https://github.com/kajiLabTeam/rikka.git", rev = "bbaea8b9e5fd8d16196db220f5539a27ce041df1" }
+rikka = { git = "https://github.com/kajiLabTeam/rikka.git", rev = "4366260637a2c7b563aafa5cac48b5116b406729" }
 
 [tool.ruff]
 line-length = 88

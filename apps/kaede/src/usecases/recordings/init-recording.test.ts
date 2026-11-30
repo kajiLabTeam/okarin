@@ -52,6 +52,11 @@ vi.mock('../../services/db/index.js', () => ({
   db: { transaction: () => ({ execute: transactionExecuteMock }) },
 }))
 
+const findMemberProfileContextByUserMock = vi.hoisted(() => vi.fn())
+vi.mock('../../services/profiles/index.js', () => ({
+  findMemberProfileContextByUser: findMemberProfileContextByUserMock,
+}))
+
 vi.mock('../../services/storage/index.js', () => ({
   buildDataAssetObjectKey: (
     organizationId: string,
@@ -254,6 +259,43 @@ describe('initRecording', () => {
       'gyro',
       'metadata',
     ])
+  })
+
+  it.each([
+    { override: '1.810', source: 'member_profile', height: 1.81 },
+    { override: null, source: 'pedestrian', height: 1.69 },
+  ])('記録作成時の身長を $source から保存する', async ({ override, source, height }) => {
+    const organizationId = '99999999-9999-4999-8999-999999999999'
+    const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    findPedestrianByIdMock.mockResolvedValue({
+      id: 'pedestrian',
+      organization_id: organizationId,
+      user_id: userId,
+      height: 1.69,
+    })
+    findFloorByIdMock.mockResolvedValue({ id: 'floor', organization_id: organizationId })
+    findMemberProfileContextByUserMock.mockResolvedValue({ height_meters: override })
+    insertRecordingMock.mockResolvedValue({
+      id: 'recording',
+      organization_id: organizationId,
+      upload_status: 'accepted',
+    })
+    issueRecordingUploadUrlsMock.mockResolvedValue({ expiresAt: '', uploadUrls: {} })
+
+    const result = await initRecording(serviceClientActor, {
+      pedestrian_id: 'pedestrian',
+      floor_id: 'floor',
+      upload_targets: ['acce'],
+    })
+
+    expect(result.ok).toBe(true)
+    expect(findMemberProfileContextByUserMock).toHaveBeenCalledWith(organizationId, userId)
+    expect(insertRecordingMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pedestrian_height_meters: height,
+        pedestrian_height_source: source,
+      })
+    )
   })
 
   it('指定された constraints を recording に保存する', async () => {

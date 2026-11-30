@@ -439,6 +439,8 @@ export interface Recordings {
   floor_map_revision_id: string
   id: Generated<string>
   organization_id: string
+  pedestrian_height_meters: number | null
+  pedestrian_height_source: string | null
   pedestrian_id: string
   updated_at: Generated<Timestamp>
   upload_failure: Json | null

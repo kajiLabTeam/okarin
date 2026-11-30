@@ -267,6 +267,7 @@ export const createPositioningAnalysisRun = async (
     floor_id: string
     floor_map_revision_id?: string
     constraints: unknown
+    pedestrian_height_meters: number | null
   }[]
   for (const recordingId of body.recording_ids) {
     const recording = await findRecordingByIdForOrganization(recordingId, organizationId)
@@ -280,6 +281,7 @@ export const createPositioningAnalysisRun = async (
       floor_id: recording.floor_id,
       floor_map_revision_id: recording.floor_map_revision_id,
       constraints: recording.constraints,
+      pedestrian_height_meters: recording.pedestrian_height_meters,
     })
   }
   if (
@@ -377,6 +379,9 @@ export const createPositioningAnalysisRun = async (
         ? constraints.data.find((constraint) => constraint.point_type === 'start')
         : undefined
       const derivedParameters: Record<string, unknown> = {}
+      if (recording?.pedestrian_height_meters != null && acceptsParameter('user_height_m')) {
+        derivedParameters.user_height_m = recording.pedestrian_height_meters
+      }
       if (start) {
         if (acceptsParameter('origin_x')) derivedParameters.origin_x = start.x
         if (acceptsParameter('origin_y')) derivedParameters.origin_y = start.y

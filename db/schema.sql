@@ -797,6 +797,9 @@ CREATE TABLE public.recordings (
     constraints jsonb DEFAULT '[]'::jsonb NOT NULL,
     upload_failure jsonb,
     floor_map_revision_id uuid NOT NULL,
+    pedestrian_height_meters double precision,
+    pedestrian_height_source text,
+    CONSTRAINT recordings_pedestrian_height_snapshot_check CHECK (((pedestrian_height_meters IS NULL) AND (pedestrian_height_source IS NULL)) OR ((pedestrian_height_meters IS NOT NULL) AND (pedestrian_height_meters > 0) AND (pedestrian_height_meters <= 3) AND (pedestrian_height_source IS NOT NULL) AND (pedestrian_height_source IN ('member_profile', 'pedestrian')))),
     CONSTRAINT recordings_constraints_array_check CHECK ((jsonb_typeof(constraints) = 'array'::text)),
     CONSTRAINT recordings_upload_status_chk CHECK ((upload_status = ANY (ARRAY['accepted'::text, 'ready'::text, 'failed'::text]))),
     CONSTRAINT recordings_upload_targets_nonempty_chk CHECK ((cardinality(upload_targets) >= 1))
@@ -2895,3 +2898,4 @@ INSERT INTO public.schema_migrations (version) VALUES ('20261110010000');
 INSERT INTO public.schema_migrations (version) VALUES ('20261118010000');
 INSERT INTO public.schema_migrations (version) VALUES ('20261118020000');
 INSERT INTO public.schema_migrations (version) VALUES ('20261118030000');
+INSERT INTO public.schema_migrations (version) VALUES ('20261201010000');
