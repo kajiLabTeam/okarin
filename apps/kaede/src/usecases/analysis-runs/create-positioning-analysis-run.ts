@@ -379,9 +379,6 @@ export const createPositioningAnalysisRun = async (
         ? constraints.data.find((constraint) => constraint.point_type === 'start')
         : undefined
       const derivedParameters: Record<string, unknown> = {}
-      if (recording?.pedestrian_height_meters != null && acceptsParameter('user_height_m')) {
-        derivedParameters.user_height_m = recording.pedestrian_height_meters
-      }
       if (start) {
         if (acceptsParameter('origin_x')) derivedParameters.origin_x = start.x
         if (acceptsParameter('origin_y')) derivedParameters.origin_y = start.y
@@ -401,6 +398,9 @@ export const createPositioningAnalysisRun = async (
         parameters: {
           ...derivedParameters,
           ...explicitParameters,
+          ...(recording?.pedestrian_height_meters != null && acceptsParameter('user_height_m')
+            ? { user_height_m: recording.pedestrian_height_meters }
+            : {}),
           ...(legacyTrajectory
             ? {
                 initial_direction: start?.direction ?? 90,

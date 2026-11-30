@@ -85,6 +85,73 @@ describe('POST /api/recordings/init', () => {
     expect(created?.constraints).toEqual([])
   })
 
+  it('身長を記録に固定し、上書きを解除した後の記録では基準値に戻る', async () => {
+    const { floorId, organizationId, pedestrianId, recordingId } = await createRecordingFixture(db)
+    const user = await db
+      .insertInto('users')
+      .values({
+        email: 'pedestrian@example.com',
+        display_name: 'Pedestrian',
+        global_role: 'none',
+        status: 'active',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .insertInto('user_profiles')
+      .values({ user_id: user.id, display_name: 'Pedestrian' })
+      .execute()
+    const membership = await db
+      .insertInto('organization_memberships')
+      .values({ organization_id: organizationId, user_id: user.id, role: 'member' })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .updateTable('pedestrians')
+      .set({ user_id: user.id, membership_id: membership.id, height: 1.69 })
+      .where('id', '=', pedestrianId)
+      .execute()
+    await db
+      .insertInto('organization_member_profiles')
+      .values({ membership_id: membership.id, height_meters: '1.810' })
+      .execute()
+
+    const start = async () => {
+      const response = await app.request(`/api/organizations/${organizationId}/recordings/init`, {
+        method: 'POST',
+        headers: { ...authHeaders, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          pedestrian_id: pedestrianId,
+          floor_id: floorId,
+          upload_targets: ['acce', 'gyro'],
+        }),
+      })
+      expect(response.status).toBe(201)
+      return initRecordingResponseSchema.parse(await response.json()).recording_id
+    }
+    const first = await start()
+    await db
+      .updateTable('organization_member_profiles')
+      .set({ height_meters: null })
+      .where('membership_id', '=', membership.id)
+      .execute()
+    const second = await start()
+
+    const snapshots = await db
+      .selectFrom('recordings')
+      .select(['id', 'pedestrian_height_meters', 'pedestrian_height_source'])
+      .where('id', 'in', [recordingId, first, second])
+      .execute()
+    expect(snapshots).toHaveLength(3)
+    expect(snapshots).toEqual(
+      expect.arrayContaining([
+        { id: recordingId, pedestrian_height_meters: null, pedestrian_height_source: null },
+        { id: first, pedestrian_height_meters: 1.81, pedestrian_height_source: 'member_profile' },
+        { id: second, pedestrian_height_meters: 1.69, pedestrian_height_source: 'pedestrian' },
+      ])
+    )
+  })
+
   it('指定された constraints を recording に保存する', async () => {
     const { floorId, pedestrianId } = await createRecordingFixture(db)
     const constraints = [{ seq: 0, point_type: 'start', x: 120, y: 300, direction: 90 }]
