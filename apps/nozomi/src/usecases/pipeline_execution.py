@@ -777,6 +777,7 @@ def validate_request(snapshot: PipelineSnapshot, request: ExecutionRequest) -> N
                 "origin_y",
                 "floor_scale",
                 "initial_direction",
+                "user_height_m",
             }:
                 raise PermanentComponentError("unsupported legacy parameters")
             for name in ("origin_x", "origin_y"):

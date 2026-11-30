@@ -13,6 +13,7 @@ import { db } from '../../services/db/index.js'
 import { findMapRevision } from '../../services/floor-maps/revisions.js'
 import { findFloorById } from '../../services/floors/index.js'
 import { findPedestrianById } from '../../services/pedestrians/index.js'
+import { findMemberProfileContextByUser } from '../../services/profiles/index.js'
 import { insertRecording } from '../../services/recordings/index.js'
 import {
   buildDataAssetObjectKey,
@@ -197,6 +198,18 @@ export const initRecording = async (
     ? withRequiredMetadataTarget(payload.upload_targets)
     : ['metadata']
 
+  const memberProfile = pedestrian.user_id
+    ? await findMemberProfileContextByUser(pedestrian.organization_id, pedestrian.user_id)
+    : undefined
+  const overrideHeight = Number(memberProfile?.height_meters)
+  const baseHeight = pedestrian.height ?? 0
+  const heightSnapshot =
+    overrideHeight > 0 && overrideHeight <= 3
+      ? { pedestrian_height_meters: overrideHeight, pedestrian_height_source: 'member_profile' }
+      : baseHeight > 0 && baseHeight <= 3
+        ? { pedestrian_height_meters: baseHeight, pedestrian_height_source: 'pedestrian' }
+        : {}
+
   let recording: Awaited<ReturnType<typeof insertRecording>>
   let availableAssets:
     | {
@@ -213,6 +226,7 @@ export const initRecording = async (
     const result = await db.transaction().execute(async (trx) => {
       const recording = await insertRecording(
         {
+          ...heightSnapshot,
           pedestrian_id: payload.pedestrian_id,
           floor_id: payload.floor_id,
           ...(payload.floor_map_revision_id
@@ -286,6 +300,7 @@ export const initRecording = async (
     availableAssets = result.availableAssets
   } else {
     recording = await insertRecording({
+      ...heightSnapshot,
       pedestrian_id: payload.pedestrian_id,
       floor_id: payload.floor_id,
       ...(payload.floor_map_revision_id

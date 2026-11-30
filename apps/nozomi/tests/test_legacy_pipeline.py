@@ -28,6 +28,7 @@ from tests.helpers_execution import make_request, make_snapshot
             "origin_y": 2.5,
             "initial_direction": 123,
             "floor_scale": 0.02,
+            "user_height_m": 1.81,
         },
         {"origin_x": 10, "origin_y": 20},
     ],
@@ -84,6 +85,7 @@ def test_legacy_pipeline_matches_previous_csv_and_runs_pdr_once(
     event = execute_pipeline(snapshot, request, RikkaComponentExecutor(), Loader())
     assert event.status == "completed"
     assert calls == [previous_call]
+    assert calls[0][2].get("user_height_m") == parameters.get("user_height_m")
     assert event.outputs["trajectory"]["_legacy_csv"] == previous_csv
     uploaded = []
 
