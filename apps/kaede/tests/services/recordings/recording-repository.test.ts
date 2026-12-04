@@ -161,7 +161,7 @@ describe('recording repository', () => {
           ...(id === ids[2]
             ? {
                 upload_status: 'failed' as const,
-                upload_failure: JSON.stringify({ code: 'SCAN_START_FAILED' }),
+                upload_failure: JSON.stringify({ error_code: 'SCAN_START_FAILED' }),
               }
             : {}),
         },
@@ -188,7 +188,7 @@ describe('recording repository', () => {
         upload_targets: ['acce', 'gyro'],
         created_at: '2026-07-28T00:00:00.123550Z',
         upload_status: 'failed',
-        upload_failure: JSON.stringify({ code: 'USER_DISCARDED' }),
+        upload_failure: JSON.stringify({ error_code: 'USER_DISCARDED' }),
       },
       db
     )

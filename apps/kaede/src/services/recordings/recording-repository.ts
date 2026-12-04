@@ -81,7 +81,7 @@ export const listRecordingsByOrganizationIdPaginated = async (
 ): Promise<RecordingPageRows> => {
   const visibleRecordings = activeRecordingsQuery(executor)
     .where('organization_id', '=', organizationId)
-    .where(sql<boolean>`recordings.upload_failure->>'code' IS DISTINCT FROM 'USER_DISCARDED'`)
+    .where(sql<boolean>`recordings.upload_failure->>'error_code' IS DISTINCT FROM 'USER_DISCARDED'`)
 
   let rowsQuery = visibleRecordings
     .selectAll()
