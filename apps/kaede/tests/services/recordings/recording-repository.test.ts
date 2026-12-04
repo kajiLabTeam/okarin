@@ -136,7 +136,7 @@ describe('recording repository', () => {
     expect(updated?.constraints).toEqual(constraints)
   })
 
-  it('organization recording をマイクロ秒精度の cursor でページングできる', async () => {
+  it('破棄済みの organization recording を除外してマイクロ秒精度でページングする', async () => {
     const { organization, floor, pedestrian } = await createRecordingParents('E')
     const ids = [
       '11111111-1111-4111-8111-111111111111',
@@ -158,6 +158,12 @@ describe('recording repository', () => {
           organization_id: organization.id,
           upload_targets: ['acce', 'gyro'],
           created_at: timestamps[index],
+          ...(id === ids[2]
+            ? {
+                upload_status: 'failed' as const,
+                upload_failure: JSON.stringify({ error_code: 'SCAN_START_FAILED' }),
+              }
+            : {}),
         },
         db
       )
@@ -170,6 +176,19 @@ describe('recording repository', () => {
         organization_id: organization.id,
         upload_targets: ['acce', 'gyro'],
         deleted_at: new Date('2026-07-28T01:00:00.000Z'),
+      },
+      db
+    )
+
+    await insertRecording(
+      {
+        pedestrian_id: pedestrian.id,
+        floor_id: floor.id,
+        organization_id: organization.id,
+        upload_targets: ['acce', 'gyro'],
+        created_at: '2026-07-28T00:00:00.123550Z',
+        upload_status: 'failed',
+        upload_failure: JSON.stringify({ error_code: 'USER_DISCARDED' }),
       },
       db
     )
@@ -196,6 +215,7 @@ describe('recording repository', () => {
     expect(first.rows[0]).toMatchObject({
       id: ids[2],
       cursor_created_at: timestamps[2],
+      upload_status: 'failed',
     })
     expect(second.totalCount).toBe(3)
     expect(second.rows[0]).toMatchObject({

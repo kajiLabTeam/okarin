@@ -79,14 +79,17 @@ export const listRecordingsByOrganizationIdPaginated = async (
   options: PaginationOptions,
   executor: DbExecutor = db
 ): Promise<RecordingPageRows> => {
-  let rowsQuery = activeRecordingsQuery(executor)
+  const visibleRecordings = activeRecordingsQuery(executor)
+    .where('organization_id', '=', organizationId)
+    .where(sql<boolean>`recordings.upload_failure->>'error_code' IS DISTINCT FROM 'USER_DISCARDED'`)
+
+  let rowsQuery = visibleRecordings
     .selectAll()
     .select(
       sql<string>`to_char(recordings.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
         'cursor_created_at'
       )
     )
-    .where('organization_id', '=', organizationId)
     .orderBy('created_at', 'desc')
     .orderBy('id', 'desc')
     .limit(options.limit + 1)
@@ -99,9 +102,8 @@ export const listRecordingsByOrganizationIdPaginated = async (
 
   const [rows, countRow] = await Promise.all([
     rowsQuery.execute(),
-    activeRecordingsQuery(executor)
+    visibleRecordings
       .select(({ fn }) => fn.countAll<string>().as('count'))
-      .where('organization_id', '=', organizationId)
       .executeTakeFirstOrThrow(),
   ])
 
