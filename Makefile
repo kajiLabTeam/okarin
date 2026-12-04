@@ -4,24 +4,26 @@ ENV ?= local
 ENV_FILE ?= ./deploy/env/$(ENV).env
 KAEDE_ENV_FILE ?= ./deploy/apps/kaede.$(ENV).env
 STORAGE_BOOTSTRAP_ENV_FILE ?= ./deploy/apps/storage-bootstrap.$(ENV).env
-COMPOSE = docker compose --env-file $(ENV_FILE) -p $(PROJECT_NAME)
+DOCKER_BIN ?= docker
+DOCKER_COMPOSE_BIN ?= $(DOCKER_BIN) compose
 
-BASE_FILES := -f docker/compose.yml
-
-ifeq ($(ENV),local)
-COMPOSE_FILES := $(BASE_FILES) -f docker/compose.local.yml
-UP_ARGS := -d --build --remove-orphans
-else ifeq ($(ENV),staging)
-COMPOSE_FILES := $(BASE_FILES) -f docker/compose.staging.yml
-UP_ARGS := -d --build --remove-orphans
-else ifeq ($(ENV),production)
-COMPOSE_FILES := $(BASE_FILES) -f docker/compose.production.yml
-UP_ARGS := -d --build --remove-orphans
-else
-$(error Unsupported ENV='$(ENV)'. Use local|staging|production)
+ifeq ($(filter local test staging production,$(ENV)),)
+$(error Unsupported ENV='$(ENV)'. Use local|test|staging|production)
 endif
 
-.PHONY: help pull up down logs ps config db-status db-up db-down db-dump db-new db-seed-local kaede-admin-create-user storage-init storage-test
+ifneq ($(ENV),local)
+DEPLOY_META_FILE ?= /var/tmp/okarin/runtime/$(ENV).env
+endif
+
+COMPOSE = ENV_FILE="$(abspath $(ENV_FILE))" \
+	KAEDE_ENV_FILE="$(abspath $(KAEDE_ENV_FILE))" \
+	STORAGE_BOOTSTRAP_ENV_FILE="$(abspath $(STORAGE_BOOTSTRAP_ENV_FILE))" \
+	DEPLOY_META_FILE="$(abspath $(DEPLOY_META_FILE))" \
+	$(DOCKER_COMPOSE_BIN) --env-file "$(abspath $(ENV_FILE))" -p "$(PROJECT_NAME)"
+COMPOSE_FILES := -f docker/compose.yml -f docker/compose.$(ENV).yml
+UP_ARGS := -d --build --remove-orphans
+
+.PHONY: help pull up down logs ps config db-in db-status db-up db-down db-dump db-new db-seed-local kaede-admin-create-user storage-init storage-test
 
 help:
 	@echo "Usage examples:"
@@ -30,6 +32,8 @@ help:
 	@echo "  make up ENV=production ENV_FILE=./deploy/env/production.env"
 	@echo "  make pull ENV=production ENV_FILE=./deploy/env/production.env"
 	@echo "  make up ENV=production PROJECT_NAME=okarin-prod-a"
+	@echo "  make db-in ENV=staging DOCKER_BIN='sudo docker'"
+	@echo "  make ps ENV=staging DOCKER_BIN='sudo docker'"
 	@echo "  make db-status ENV=local"
 	@echo "  make db-up ENV=local"
 	@echo "  make db-new ENV=local NAME=init"
@@ -57,8 +61,18 @@ config:
 	$(COMPOSE) $(COMPOSE_FILES) config
 
 db-in:
-	$(COMPOSE) $(COMPOSE_FILES) exec postgres \
-		sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+	@set -e; \
+	containers="$$( $(DOCKER_BIN) ps -q \
+		--filter "label=com.docker.compose.project=$(PROJECT_NAME)" \
+		--filter "label=com.docker.compose.service=postgres" \
+		--filter "label=com.docker.compose.oneoff=False" )"; \
+	set -- $$containers; \
+	if [ "$$#" -ne 1 ]; then \
+		printf 'Expected one running postgres container for %s, found %s. Check ENV (local, test, staging, production) or PROJECT_NAME.\n' "$(PROJECT_NAME)" "$$#" >&2; \
+		exit 1; \
+	fi; \
+	exec $(DOCKER_BIN) exec -it "$$1" \
+		sh -c 'exec psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 db-status:
 	$(COMPOSE) $(COMPOSE_FILES) --profile tools run --rm dbmate status

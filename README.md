@@ -219,6 +219,28 @@ DEPLOY_META_FILE=/var/tmp/okarin/runtime/production.env \
 docker compose -p okarin-production -f docker/compose.yml -f docker/compose.production.yml down
 ```
 
+### SSH 先で Makefile を使う
+
+SSH でログインしたら、リポジトリのディレクトリで対象環境を `ENV=test|staging|production` から指定します。
+
+```sh
+make ps ENV=staging DOCKER_BIN='sudo docker'
+make logs ENV=staging DOCKER_BIN='sudo docker'
+make db-status ENV=staging DOCKER_BIN='sudo docker'
+```
+
+Compose を使うターゲットは、指定した環境の `deploy/env/<環境>.env` と Compose 設定を使います。SSH デプロイ済みの環境では、デプロイ時に用意したアプリ別の env ファイルと runtime metadata も使います。sudo が不要な場合は `DOCKER_BIN` の指定を省略できます。sudo 経由でファイルパスを上書きする場合は、ホストの sudo ポリシーで許可されていれば `DOCKER_COMPOSE_BIN='sudo --preserve-env=ENV_FILE,KAEDE_ENV_FILE,STORAGE_BOOTSTRAP_ENV_FILE,DEPLOY_META_FILE docker compose'` を指定してください。
+
+PostgreSQL に接続する場合も同じように環境を指定します。
+
+```sh
+make db-in ENV=test
+make db-in ENV=staging
+make db-in ENV=production
+```
+
+`db-in` は指定した Compose プロジェクトの起動済み PostgreSQL コンテナに接続します。ホスト側の env ファイルは不要です。ローカルでは `make db-in`、Docker の実行に sudo が必要なホストでは `make db-in ENV=staging DOCKER_BIN='sudo docker'` を使います。デプロイ時に別のプロジェクト名を使った場合は、`PROJECT_NAME` も指定してください。
+
 ## SSH デプロイスクリプト
 
 環境ごとにデプロイスクリプトを分ける想定です。
