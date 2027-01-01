@@ -5,11 +5,10 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14.10"
 dependencies = [
-    "fastapi[standard]>=0.162.0",
+    "fastapi[standard-no-fastapi-cloud-cli]>=0.162.0",
     "pandas>=3.0.1",
     "pydantic>=2.12.5",
     "rikka",
-    "sentry-sdk>=2.54.0",
     "scalar-fastapi>=1.4.1",
 ]
 

@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node'
 import type { RequestActor } from '../../middleware/request-actor-context.js'
 import { recordingUploadStatusSchema } from '../../schemas/common.js'
 import type { UploadTarget } from '../../schemas/common.js'
@@ -89,12 +88,6 @@ const withRequiredMetadataTarget = (targets: UploadTarget[]): UploadTarget[] => 
   return [...targets, 'metadata']
 }
 
-const throwOrganizationInvariantError = (message: string): never => {
-  const error = new Error(message)
-  Sentry.captureException(error)
-  throw error
-}
-
 export const initRecording = async (
   actor: RequestActor,
   payload: InitRecordingRequest,
@@ -128,11 +121,11 @@ export const initRecording = async (
   }
 
   if (!pedestrian.organization_id) {
-    throwOrganizationInvariantError(`pedestrian ${pedestrian.id} does not have organization_id`)
+    throw new Error(`pedestrian ${pedestrian.id} does not have organization_id`)
   }
 
   if (!floor.organization_id) {
-    throwOrganizationInvariantError(`floor ${floor.id} does not have organization_id`)
+    throw new Error(`floor ${floor.id} does not have organization_id`)
   }
 
   if (organizationId && pedestrian.organization_id !== organizationId) {

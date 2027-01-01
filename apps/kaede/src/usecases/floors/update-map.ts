@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node'
 import { randomUUID } from 'node:crypto'
 import type { RequestActor } from '../../middleware/request-actor-context.js'
 import { db } from '../../services/db/index.js'
@@ -45,7 +44,7 @@ export const updateMap = async (
         .executeTakeFirst()
       if (!referenced) await deleteFloorMapObject(key)
     } catch (cleanupError) {
-      Sentry.captureException(cleanupError)
+      console.error('Failed to clean up updated floor map', cleanupError)
     }
     throw error
   }

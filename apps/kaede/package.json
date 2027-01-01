@@ -24,7 +24,6 @@
     "@hono/node-server": "^1.19.17",
     "@hono/zod-openapi": "^1.6.3",
     "@scalar/hono-api-reference": "^0.10.20",
-    "@sentry/node": "^10.77.1",
     "argon2": "^0.44.0",
     "hono": "^4.13.14",
     "jose": "^6.2.13",

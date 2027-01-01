@@ -3,7 +3,6 @@ import type { RequestActor } from '../../middleware/request-actor-context.js'
 import { createTrajectory } from './create-trajectory.js'
 
 const mocks = vi.hoisted(() => ({ recording: vi.fn(), floor: vi.fn(), run: vi.fn() }))
-vi.mock('@sentry/node', () => ({ captureException: vi.fn() }))
 vi.mock('../../services/recordings/index.js', () => ({ findRecordingById: mocks.recording }))
 vi.mock('../../services/floor-maps/revisions.js', () => ({ findMapRevision: mocks.floor }))
 vi.mock('../analysis-runs/create-positioning-analysis-run.js', () => ({
@@ -91,11 +90,13 @@ describe('createTrajectory', () => {
     expect(mocks.run).not.toHaveBeenCalled()
   })
   it('準備失敗は旧APIのエラーを返し、別経路で再実行しない', async () => {
+    using log = vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.run.mockResolvedValue({ ok: false, error: { type: 'NOZOMI_UNAVAILABLE' } })
     expect(await createTrajectory(actor, { recordingId: 'recording' }, {})).toMatchObject({
       ok: false,
       error: { type: 'TRAJECTORY_ANALYZE_PREPARATION_FAILED' },
     })
     expect(mocks.run).toHaveBeenCalledOnce()
+    expect(log).toHaveBeenCalledWith('Failed to prepare trajectory analysis', expect.any(Error))
   })
 })

@@ -109,7 +109,7 @@ docker compose -p okarin-local -f docker/compose.yml -f docker/compose.local.yml
 ```
 
 ローカルの共通環境変数は `deploy/env/local.env` を使います。
-`kaede` と `nozomi` で共有する Sentry 設定は `deploy/env/local.env`、`kaede` 用の S3 設定は `deploy/apps/kaede.local.env`、`storage-bootstrap` 用の認証情報は `deploy/apps/storage-bootstrap.local.env` を使います。
+`kaede` 用の S3 設定は `deploy/apps/kaede.local.env`、`storage-bootstrap` 用の認証情報は `deploy/apps/storage-bootstrap.local.env` を使います。
 `FRONTEND_ORIGIN` は CORS 許可 origin として使います。通常は dashboard の origin を設定してください。
 
 `deploy/seaweedfs/s3.local.conf` で S3 認証情報（`accessKey` / `secretKey`）を管理しています。

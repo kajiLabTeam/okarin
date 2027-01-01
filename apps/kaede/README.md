@@ -60,8 +60,6 @@ pnpm migrate:legacy-recordings --execute
 
 実行は recording/data type ごとのトランザクションで行われます。既に `recording_data_assets` の関連がある項目は `already_migrated` となり、再実行しても追加 asset は作成されません。全項目が成功または既移行になった場合だけ `application_data_migrations` に完了マーカーが記録されます。失敗・欠損がある場合は exit code 1 なので、JSON の `missing_items` を確認して問題解消後に再実行してください。
 
-Sentry を使う場合は `SENTRY_DSN` を設定してください。必要に応じて `SENTRY_TRACES_SAMPLE_RATE` と `SENTRY_SEND_DEFAULT_PII` も使えます。
-
 ## BLE再解析のビーコン配置
 
 解析に使用するmetadataの`ble.configuration.beacons`がある場合、計測時の配置を

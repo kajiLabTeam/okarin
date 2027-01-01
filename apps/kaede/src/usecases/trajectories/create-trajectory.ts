@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node'
 import { randomUUID } from 'node:crypto'
 import type { RequestActor } from '../../middleware/request-actor-context.js'
 import { uploadTargetsSchema } from '../../schemas/common.js'
@@ -69,12 +68,6 @@ export type CreateTrajectoryResult =
       error: CreateTrajectoryError
     }
 
-const throwOrganizationInvariantError = (message: string): never => {
-  const error = new Error(message)
-  Sentry.captureException(error)
-  throw error
-}
-
 export const createTrajectory = async (
   actor: RequestActor,
   params: RecordingIdParams,
@@ -116,7 +109,7 @@ export const createTrajectory = async (
   }
 
   if (!recording.organization_id) {
-    throwOrganizationInvariantError(`recording ${recording.id} does not have organization_id`)
+    throw new Error(`recording ${recording.id} does not have organization_id`)
   }
 
   const authorization = requireDashboardWriteAccess(actor, recording.organization_id)
@@ -158,7 +151,7 @@ export const createTrajectory = async (
   }
 
   if (!floor.organization_id) {
-    throwOrganizationInvariantError(`floor ${floor.id} does not have organization_id`)
+    throw new Error(`floor ${floor.id} does not have organization_id`)
   }
 
   if (recording.organization_id !== floor.organization_id) {
@@ -189,7 +182,7 @@ export const createTrajectory = async (
     )
     if (!result.ok) throw new Error(result.error.type)
   } catch (error) {
-    Sentry.captureException(error)
+    console.error('Failed to prepare trajectory analysis', error)
     return {
       ok: false,
       error: {

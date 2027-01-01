@@ -1,4 +1,3 @@
-import '../instrument.mjs'
 import { serve } from '@hono/node-server'
 import { validateRuntimeConfig } from './config/runtime.js'
 import { createApp } from './server.js'
