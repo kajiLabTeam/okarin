@@ -128,3 +128,30 @@ pnpm lint
 pnpm exec prettier --check .
 pnpm exec tsc --noEmit
 ```
+
+## 放置された未転送の収録を整理する
+
+Kaede のビルド済みコンテナで日次実行する。既定では候補を集計するだけで、
+`counts` に組織 ID 別の件数、`cutoff` に基準日時、`errors` に失敗件数を出す。
+照会エラーはその収録を保留し、終了コード 1 で通知する。
+
+```sh
+node dist/cli/cleanup-empty-recordings.js
+```
+
+例として、運用ホストの cron で毎日 03:20 に確認する場合は、環境に合わせて
+Compose のプロジェクト名を指定する。該当する稼働中の Kaede が1台の構成を想定する。
+
+```cron
+20 3 * * * docker exec "$(docker ps -q --filter label=com.docker.compose.project=okarin-local --filter label=com.docker.compose.service=kaede)" node dist/cli/cleanup-empty-recordings.js
+```
+
+作成・最終更新からともに60日超（署名 URL の有効期間＋24時間の方が長ければそちら）で、
+未削除の accepted に限定する。URL の再発行時に最終更新日時を更新する。
+軌跡・解析・他収録からの参照がある場合、不明な資産構成、ストレージの収録プレフィックスに
+1件でもキーがある場合は残す。ロック中のものは次回に回す。
+
+保持期間と集計結果の確認後、**更新日時を記録する版を配備してから、旧版が発行した
+URL の最長有効期間＋24時間以上経過した後に限り**、コマンド末尾に `--execute` を追加する。
+対象の収録と専有の未転送資産を1収録ずつ DB から物理削除する。オブジェクトと端末上の記録は変更しない。
+削除を停止するには `--execute` を外す。

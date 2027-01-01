@@ -93,6 +93,19 @@ export const getObjectBytes = async (objectKey: string): Promise<Uint8Array> => 
   return response.Body.transformToByteArray()
 }
 
+// Check both legacy raw/ and current assets/ in a single listing. Unknown keys also block cleanup.
+export const isRecordingStorageEmpty = async (organizationId: string, recordingId: string) => {
+  const { config, internalClient } = getS3Context()
+  const page = await internalClient.send(
+    new ListObjectsV2Command({
+      Bucket: config.bucket,
+      Prefix: `organizations/${organizationId}/recordings/${recordingId}/`,
+      MaxKeys: 1,
+    })
+  )
+  return page.KeyCount === 0 && !page.Contents?.length && page.IsTruncated === false
+}
+
 export const listRecordingRawObjectKeys = async (organizationId: string, recordingId: string) => {
   const { config, internalClient } = getS3Context()
   const prefix = buildRecordingRawObjectPrefix(organizationId, recordingId)

@@ -9,6 +9,7 @@ export {
   listRecordingsByPedestrianIdPaginated,
   markRecordingUploadFailed,
   markRecordingUploadReady,
+  touchAcceptedRecording,
   updateRecording,
   updateRecordingConstraints,
 } from './recording-repository.js'
