@@ -1,31 +1,23 @@
--- local manual API verification seed
---
--- Inserts the minimum data needed to call:
--- - POST /api/recordings/init
---
--- The final SELECT prints IDs to reuse in curl requests.
+-- psql -v organization_id=<existing local organization UUID>
+\set ON_ERROR_STOP on
+BEGIN;
 
-WITH new_building AS (
-  INSERT INTO buildings (name)
-  VALUES ('Local Dev Building')
-  RETURNING id
-),
-new_floor AS (
-  INSERT INTO floors (building_id, level, name, image_object_path)
-  SELECT
-    id,
-    1,
-    '1F',
-    'maps/' || id || '/11111111-1111-4111-8111-111111111111.png'
-  FROM new_building
-  RETURNING id
-),
-new_pedestrian AS (
-  INSERT INTO pedestrians (display_name)
-  VALUES ('Local Dev Pedestrian')
-  RETURNING id
-)
-SELECT
-  (SELECT id FROM new_building) AS building_id,
-  (SELECT id FROM new_floor) AS floor_id,
-  (SELECT id FROM new_pedestrian) AS pedestrian_id;
+INSERT INTO buildings (organization_id, name)
+VALUES (:'organization_id'::uuid, 'Local Dev Building')
+RETURNING id AS building_id \gset
+
+SELECT gen_random_uuid() AS floor_id \gset
+INSERT INTO floors (id, organization_id, building_id, level, name, image_object_path,
+                    scale, map_width_px, map_height_px)
+VALUES (:'floor_id', :'organization_id', :'building_id', 1, '1F',
+        'organizations/' || :'organization_id'::uuid || '/floors/' || :'floor_id' || '/map.svg',
+        0.05, 4000, 4000)
+RETURNING image_object_path \gset
+
+INSERT INTO pedestrians (organization_id, display_name, height)
+VALUES (:'organization_id', 'Local Dev Pedestrian', 1.70)
+RETURNING id AS pedestrian_id \gset
+
+COMMIT;
+SELECT :'building_id' AS building_id, :'floor_id' AS floor_id,
+       :'pedestrian_id' AS pedestrian_id, :'image_object_path' AS image_object_path;
