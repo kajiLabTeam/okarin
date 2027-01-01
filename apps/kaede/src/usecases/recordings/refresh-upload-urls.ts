@@ -8,6 +8,7 @@ import {
   findRecordingAuthorizationByIdForOrganization,
   findRecordingById,
   findRecordingByIdForOrganization,
+  touchAcceptedRecording,
 } from '../../services/recordings/index.js'
 import { issueDataAssetUploadUrl, issueRecordingUploadUrls } from '../../services/storage/index.js'
 import type { AuthorizationError } from '../authorization.js'
@@ -150,6 +151,25 @@ export const refreshUploadUrls = async (
         )
       })
   )
+
+  // Only hand out the signed URLs if this recording is still open.
+  if (!(await touchAcceptedRecording(recording.id))) {
+    const latest = await findRecordingById(recording.id)
+    if (latest && latest.upload_status !== 'accepted') {
+      return {
+        ok: false,
+        error: {
+          type: 'RECORDING_UPLOAD_URL_REFRESH_FORBIDDEN',
+          recordingId: recording.id,
+          uploadStatus: recordingUploadStatusSchema.parse(latest.upload_status),
+        },
+      } satisfies RefreshUploadUrlsResult
+    }
+    return {
+      ok: false,
+      error: { type: 'RECORDING_NOT_FOUND', recordingId: recording.id },
+    } satisfies RefreshUploadUrlsResult
+  }
 
   return {
     ok: true,

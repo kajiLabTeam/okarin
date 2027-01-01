@@ -258,3 +258,14 @@ export const markRecordingUploadFailed = async (
     .returningAll()
     .executeTakeFirst()
 }
+
+// The conditional UPDATE serializes URL renewal with cleanup and upload completion.
+export const touchAcceptedRecording = async (recordingId: string) =>
+  db
+    .updateTable('recordings')
+    .set({ updated_at: sql<Date>`now()` })
+    .where('id', '=', recordingId)
+    .where('upload_status', '=', 'accepted')
+    .where('deleted_at', 'is', null)
+    .returning('id')
+    .executeTakeFirst()

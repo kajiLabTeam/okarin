@@ -14,6 +14,7 @@ const {
 }))
 
 vi.mock('../../services/recordings/index.js', () => ({
+  touchAcceptedRecording: vi.fn().mockResolvedValue({ id: 'accepted' }),
   findRecordingAuthorizationById: findRecordingAuthorizationByIdMock,
   findRecordingById: findRecordingByIdMock,
 }))
