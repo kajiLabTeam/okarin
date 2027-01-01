@@ -65,6 +65,7 @@ export const createBeaconRequestSchema = z
 
 export const updateBeaconRequestSchema = z
   .object({
+    floor_id: uuidSchema.optional(),
     format_type: beaconFormatTypeSchema.optional(),
     uuid: ibeaconUuidSchema.optional(),
     major: z.number().int().min(0).max(65535).optional(),

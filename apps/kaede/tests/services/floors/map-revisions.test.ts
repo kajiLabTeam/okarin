@@ -68,7 +68,7 @@ const seed = async () => {
     .values({ organization_id: org.id, display_name: 'Walker' })
     .returningAll()
     .executeTakeFirstOrThrow()
-  return { orgId: org.id, floorId, pedestrianId: pedestrian.id }
+  return { orgId: org.id, floorId, buildingId: building.id, pedestrianId: pedestrian.id }
 }
 
 describe('floor map revision lifecycle', () => {
@@ -154,7 +154,7 @@ describe('floor map revision lifecycle', () => {
     await updateMap(actor, orgId, floorId, svg(300))
     const current = (await listMapRevisions(floorId, orgId))[0]
     expect(await listRevisionBeacons(floorId, orgId, current.id)).toMatchObject([{ pixel_x: 10 }])
-    await updateBeacon(orgId, beacon.id, { pixel_x: 30 })
+    await updateBeacon(beacon, { pixel_x: 30 })
     expect(await listRevisionBeacons(floorId, orgId, initial.id)).toMatchObject([{ pixel_x: 10 }])
     expect(await listRevisionBeacons(floorId, orgId, current.id)).toMatchObject([{ pixel_x: 30 }])
     await db.updateTable('floors').set({ scale: 0.03 }).where('id', '=', floorId).execute()
@@ -165,6 +165,79 @@ describe('floor map revision lifecycle', () => {
       beacons_need_review: false,
     })
     expect((await findMapRevision(floorId, orgId, current.id))?.scale).toBe(0.01)
+  })
+
+  it('移設は両階を一括更新し、旧版・識別情報を保持する。失敗した場合は配置を変えない', async () => {
+    const { orgId, floorId, buildingId } = await seed()
+    const other = await seed()
+    const targetId = randomUUID()
+    const target = await db
+      .insertInto('floors')
+      .values({
+        building_id: buildingId,
+        organization_id: orgId,
+        level: 2,
+        name: '2F',
+        id: targetId,
+        image_object_path: `organizations/${orgId}/floors/${targetId}/map.svg`,
+        map_width_px: 400,
+        map_height_px: 50,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+    const beacon = await db
+      .insertInto('beacons')
+      .values({
+        floor_id: floorId,
+        organization_id: orgId,
+        name: 'Source',
+        format_config: { uuid: randomUUID(), major: 1, minor: 2 },
+        pixel_x: 12,
+        pixel_y: 34,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+    const initial = required(await findMapRevision(floorId, orgId))
+    await updateMap(actor, orgId, floorId, svg(120))
+    await updateMap(actor, orgId, target.id, svg(400))
+    const move = { floor_id: target.id, pixel_x: 350, pixel_y: 20 }
+    expect(await updateBeacon(beacon, { ...move, floor_id: other.floorId })).toMatchObject({
+      error: { type: 'FLOOR_NOT_FOUND' },
+    })
+    expect(await updateBeacon(beacon, { floor_id: target.id, pixel_x: 0 })).toMatchObject({
+      error: { type: 'BEACON_COORDINATES_INVALID' },
+    })
+    expect(await updateBeacon(beacon, { ...move, pixel_x: 400 })).toMatchObject({
+      error: { type: 'BEACON_COORDINATES_INVALID' },
+    })
+    expect(await listRevisionBeacons(floorId, orgId)).toMatchObject([{ id: beacon.id }])
+    expect(await listRevisionBeacons(target.id, orgId)).toEqual([])
+    const results = await Promise.all([updateBeacon(beacon, move), updateBeacon(beacon, move)])
+    expect(results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: beacon.id, format_config: beacon.format_config, ...move }),
+        { error: { type: 'BEACON_CONFLICT' } },
+      ])
+    )
+    expect(await listRevisionBeacons(floorId, orgId)).toEqual([])
+    expect(await listRevisionBeacons(target.id, orgId)).toMatchObject([{ id: beacon.id, ...move }])
+    expect(await listRevisionBeacons(floorId, orgId, initial.id)).toMatchObject([
+      { id: beacon.id, pixel_x: 12 },
+    ])
+    for (const id of [floorId, target.id])
+      expect((await findMapRevision(id, orgId))?.beacons_need_review).toBe(false)
+    await sql`INSERT INTO beacons (organization_id, floor_id, name, format_config, pixel_x, pixel_y, enabled)
+      SELECT ${orgId}, ${floorId}, 'full-' || n, jsonb_build_object('uuid',gen_random_uuid(),'major',1,'minor',n),0,0,false
+      FROM generate_series(1,1000) n`.execute(db)
+    const moved = await db
+      .selectFrom('beacons')
+      .selectAll()
+      .where('id', '=', beacon.id)
+      .executeTakeFirstOrThrow()
+    expect(await updateBeacon(moved, { floor_id: floorId, pixel_x: 1, pixel_y: 1 })).toMatchObject({
+      error: { type: 'BEACON_LIMIT_REACHED' },
+    })
+    expect(await listRevisionBeacons(target.id, orgId)).toMatchObject([{ id: beacon.id }])
   })
 
   it('アップロード失敗・DB失敗で旧版を保持し、DB失敗時は未参照画像を片付ける', async () => {

@@ -36,8 +36,12 @@ export const listBeacons = async (
   return query.execute()
 }
 
-export const countBeacons = async (floorId: string, includeDisabled = false) => {
-  let query = db
+export const countBeacons = async (
+  floorId: string,
+  includeDisabled = false,
+  executor: DbExecutor = db
+) => {
+  let query = executor
     .selectFrom('beacons')
     .select(({ fn }) => fn.countAll<string>().as('count'))
     .where('floor_id', '=', floorId)
@@ -68,13 +72,7 @@ export const insertBeaconWithFloorLock = async (value: NewBeacon) =>
       .where('id', '=', value.floor_id)
       .forUpdate()
       .executeTakeFirstOrThrow()
-    const count = await tx
-      .selectFrom('beacons')
-      .select(({ fn }) => fn.countAll<string>().as('count'))
-      .where('floor_id', '=', value.floor_id)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirstOrThrow()
-    if (Number(count.count) >= 1000) return undefined
+    if ((await countBeacons(value.floor_id, true, tx)) >= 1000) return undefined
     const beacon = await tx
       .insertInto('beacons')
       .values(value)
@@ -89,32 +87,50 @@ export const insertBeaconWithFloorLock = async (value: NewBeacon) =>
     return beacon
   })
 
-export const updateBeacon = async (organizationId: string, beaconId: string, patch: BeaconUpdate) =>
+export const updateBeacon = async (current: Beacon, patch: BeaconUpdate) =>
   db.transaction().execute(async (tx) => {
-    const existing = await findBeacon(organizationId, beaconId, tx)
-    if (!existing) return undefined
-    const floor = await tx
+    const floorId = patch.floor_id ?? current.floor_id
+    const moving = floorId !== current.floor_id
+    // Acquire both locks in the same order for simultaneous transfers in opposite directions.
+    const floors = await tx
       .selectFrom('floors')
-      .select(['id', 'current_map_revision_id'])
-      .where('id', '=', existing.floor_id)
+      .select(['id', 'current_map_revision_id', 'map_width_px', 'map_height_px'])
+      .where('organization_id', '=', current.organization_id)
+      .where('deleted_at', 'is', null)
+      .where('id', 'in', [current.floor_id, floorId])
+      .orderBy('id')
       .forUpdate()
-      .executeTakeFirstOrThrow()
+      .execute()
+    const target = floors.find((floor) => floor.id === floorId)
+    if (!target || floors.length !== (moving ? 2 : 1))
+      return { error: { type: 'FLOOR_NOT_FOUND', floorId } } as const
+    if (
+      !patch.deleted_at &&
+      ((moving && (patch.pixel_x === undefined || patch.pixel_y === undefined)) ||
+        (patch.pixel_x ?? current.pixel_x) >= (target.map_width_px ?? 0) ||
+        (patch.pixel_y ?? current.pixel_y) >= (target.map_height_px ?? 0))
+    )
+      return { error: { type: 'BEACON_COORDINATES_INVALID', floorId } } as const
+
+    if (moving && (await countBeacons(floorId, true, tx)) >= 1000)
+      return { error: { type: 'BEACON_LIMIT_REACHED', floorId, limit: 1000 } } as const
+
     const updated = await tx
       .updateTable('beacons')
       .set(patch)
-      .where('id', '=', beaconId)
-      .where('organization_id', '=', organizationId)
+      .where('id', '=', current.id)
+      .where('organization_id', '=', current.organization_id)
+      .where('floor_id', '=', current.floor_id)
       .where('deleted_at', 'is', null)
       .returningAll()
       .executeTakeFirst()
-    if (updated && floor.current_map_revision_id)
+    if (!updated) return { error: { type: 'BEACON_CONFLICT' } } as const
+    const revisions = floors.flatMap((floor) => floor.current_map_revision_id ?? [])
+    if (revisions.length)
       await tx
         .updateTable('floor_map_revisions')
         .set({ beacons_need_review: false })
-        .where('id', '=', floor.current_map_revision_id)
+        .where('id', 'in', revisions)
         .execute()
     return updated
   })
-
-export const softDeleteBeacon = async (organizationId: string, beaconId: string) =>
-  updateBeacon(organizationId, beaconId, { deleted_at: new Date(), enabled: false })

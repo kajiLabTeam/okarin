@@ -13,7 +13,6 @@ import {
   findBeacon,
   insertBeaconWithFloorLock,
   listBeacons,
-  softDeleteBeacon,
   updateBeacon,
 } from '../../services/beacons/index.js'
 import type { Beacon } from '../../services/beacons/index.js'
@@ -163,16 +162,6 @@ export const updateOrganizationBeacon = async (
   if (!auth.ok) return { ok: false, error: auth.error } as const
   const current = await findBeacon(organizationId, beaconId)
   if (!current) return { ok: false, error: { type: 'BEACON_NOT_FOUND', beaconId } as const }
-  const floor = await getFloor(organizationId, current.floor_id)
-  if (!floor)
-    return { ok: false, error: { type: 'FLOOR_NOT_FOUND', floorId: current.floor_id } as const }
-  const x = payload.pixel_x ?? current.pixel_x
-  const y = payload.pixel_y ?? current.pixel_y
-  if (!checkCoordinates(floor, x, y))
-    return {
-      ok: false,
-      error: { type: 'BEACON_COORDINATES_INVALID', floorId: current.floor_id } as const,
-    }
   const config =
     payload.uuid !== undefined ||
     payload.major !== undefined ||
@@ -199,17 +188,17 @@ export const updateOrganizationBeacon = async (
   if (config && !config.success)
     return { ok: false, error: { type: 'BEACON_FORMAT_INVALID' } as const }
   try {
-    const beacon = await updateBeacon(organizationId, beaconId, {
+    const beacon = await updateBeacon(current, {
+      ...(payload.floor_id === undefined ? {} : { floor_id: payload.floor_id }),
       ...(payload.name === undefined ? {} : { name: payload.name }),
       ...(config ? { format_config: config.data } : {}),
-      pixel_x: x,
-      pixel_y: y,
+      ...(payload.pixel_x === undefined ? {} : { pixel_x: payload.pixel_x }),
+      ...(payload.pixel_y === undefined ? {} : { pixel_y: payload.pixel_y }),
       ...(payload.note === undefined ? {} : { note: payload.note }),
       ...(payload.enabled === undefined ? {} : { enabled: payload.enabled }),
     })
-    return beacon
-      ? ({ ok: true, value: response(beacon) } as const)
-      : { ok: false, error: { type: 'BEACON_NOT_FOUND', beaconId } as const }
+    if ('error' in beacon) return { ok: false, error: beacon.error } as const
+    return { ok: true, value: response(beacon) } as const
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505')
       return { ok: false, error: { type: 'BEACON_CONFLICT' } as const }
@@ -224,8 +213,9 @@ export const deleteOrganizationBeacon = async (
 ) => {
   const auth = requireDashboardWriteAccess(actor, organizationId)
   if (!auth.ok) return { ok: false, error: auth.error } as const
-  const beacon = await softDeleteBeacon(organizationId, beaconId)
-  return beacon
-    ? ({ ok: true, value: response(beacon) } as const)
-    : { ok: false, error: { type: 'BEACON_NOT_FOUND', beaconId } as const }
+  const current = await findBeacon(organizationId, beaconId)
+  if (!current) return { ok: false, error: { type: 'BEACON_NOT_FOUND', beaconId } as const }
+  const beacon = await updateBeacon(current, { deleted_at: new Date(), enabled: false })
+  if ('error' in beacon) return { ok: false, error: beacon.error } as const
+  return { ok: true, value: response(beacon) } as const
 }
