@@ -17,7 +17,6 @@ vi.mock('../../services/beacons/index.js', () => ({
   findBeacon: findBeaconMock,
   insertBeaconWithFloorLock: vi.fn(),
   listBeacons: vi.fn(),
-  softDeleteBeacon: vi.fn(),
   updateBeacon: updateBeaconMock,
 }))
 
@@ -68,10 +67,39 @@ describe('updateOrganizationBeacon', () => {
       map_width_px: 100,
       map_height_px: 100,
     })
-    updateBeaconMock.mockImplementation((_orgId, _beaconId, patch) => ({
+    updateBeaconMock.mockImplementation((_current, patch) => ({
       ...beacon,
       ...patch,
     }))
+  })
+
+  it('編集後に移動または更新されたビーコンを上書きしない', async () => {
+    for (const expected of [
+      { expected_floor_id: '55555555-4555-4555-8555-555555555555' },
+      { expected_updated_at: '2025-12-01T00:00:00.000Z' },
+    ]) {
+      expect(
+        await updateOrganizationBeacon(actor, organizationId, beaconId, {
+          ...expected,
+          pixel_x: 12,
+        })
+      ).toMatchObject({ ok: false, error: { type: 'BEACON_CONFLICT' } })
+    }
+    expect(updateBeaconMock).not.toHaveBeenCalled()
+  })
+
+  it('移設では同一IDのまま位置のみ更新し、競合を呼び出し側へ返す', async () => {
+    const move = { floor_id: '55555555-5555-4555-8555-555555555555', pixel_x: 200, pixel_y: 0 }
+    expect(await updateOrganizationBeacon(actor, organizationId, beaconId, move)).toMatchObject({
+      ok: true,
+      value: { beacon_id: beaconId, format_config: beacon.format_config, ...move },
+    })
+    expect(updateBeaconMock).toHaveBeenCalledWith(beacon, move)
+    updateBeaconMock.mockResolvedValueOnce({ error: { type: 'BEACON_CONFLICT' } })
+    expect(await updateOrganizationBeacon(actor, organizationId, beaconId, move)).toMatchObject({
+      ok: false,
+      error: { type: 'BEACON_CONFLICT' },
+    })
   })
 
   it('mac_address:nullで保存済みMACをformat_configから削除する', async () => {
@@ -79,14 +107,12 @@ describe('updateOrganizationBeacon', () => {
       mac_address: null,
     })
 
-    expect(updateBeaconMock).toHaveBeenCalledWith(organizationId, beaconId, {
+    expect(updateBeaconMock).toHaveBeenCalledWith(beacon, {
       format_config: {
         uuid: beacon.format_config.uuid,
         major: beacon.format_config.major,
         minor: beacon.format_config.minor,
       },
-      pixel_x: beacon.pixel_x,
-      pixel_y: beacon.pixel_y,
     })
     expect(result.ok).toBe(true)
     expect(result).toMatchObject({

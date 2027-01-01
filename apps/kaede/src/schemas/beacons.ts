@@ -65,6 +65,9 @@ export const createBeaconRequestSchema = z
 
 export const updateBeaconRequestSchema = z
   .object({
+    floor_id: uuidSchema.optional(),
+    expected_floor_id: uuidSchema.optional(),
+    expected_updated_at: isoDatetimeSchema.optional(),
     format_type: beaconFormatTypeSchema.optional(),
     uuid: ibeaconUuidSchema.optional(),
     major: z.number().int().min(0).max(65535).optional(),
@@ -78,7 +81,11 @@ export const updateBeaconRequestSchema = z
   })
   .strict()
   .superRefine((value, context) => {
-    if (Object.keys(value).length === 0)
+    if (
+      !Object.keys(value).some(
+        (key) => key !== 'expected_floor_id' && key !== 'expected_updated_at'
+      )
+    )
       context.addIssue({ code: 'custom', message: 'patch must not be empty' })
   })
   .openapi('UpdateBeaconRequest')

@@ -3,7 +3,6 @@ export {
   findBeacon,
   insertBeaconWithFloorLock,
   listBeacons,
-  softDeleteBeacon,
   updateBeacon,
 } from './beacon-repository.js'
 export { beaconLayout, configurationVersion } from './configuration-version.js'
