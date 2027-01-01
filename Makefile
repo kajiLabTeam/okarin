@@ -37,7 +37,7 @@ help:
 	@echo "  make db-status ENV=local"
 	@echo "  make db-up ENV=local"
 	@echo "  make db-new ENV=local NAME=init"
-	@echo "  make db-seed-local ENV=local"
+	@echo "  make db-seed-local ENV=local ORG_ID=<uuid>"
 	@echo "  make kaede-admin-create-user ENV=production ARGS=\"--email admin@example.com\""
 	@echo "  make storage-init ENV=local"
 	@echo "  make storage-test"
@@ -93,9 +93,16 @@ endif
 	$(COMPOSE) $(COMPOSE_FILES) --profile tools run --rm dbmate new $(NAME)
 
 db-seed-local:
+ifneq ($(ENV),local)
+	$(error db-seed-local requires ENV=local)
+endif
+ifndef ORG_ID
+	$(error ORG_ID is required)
+endif
 	$(COMPOSE) $(COMPOSE_FILES) exec -T postgres \
-		sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < ./db/seeds/local_dev.sql
-	@echo "  local dev seed data inserted successfully; see building_id, floor_id, pedestrian_id above"
+		sh -ec 'test "$$APP_ENV" = local || { echo "Expected local PostgreSQL" >&2; exit 1; }; \
+		exec psql -X -v ON_ERROR_STOP=1 -v organization_id="$$1" -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' \
+		sh "$$ORG_ID" < ./db/seeds/local_dev.sql
 
 kaede-admin-create-user:
 	$(COMPOSE) $(COMPOSE_FILES) exec kaede node dist/cli/admin-create-user.js $(ARGS)

@@ -116,6 +116,113 @@ docker compose -p okarin-local -f docker/compose.yml -f docker/compose.local.yml
 キーを変更する場合は `deploy/seaweedfs/s3.local.conf` と `deploy/apps/kaede.local.env` / `deploy/apps/storage-bootstrap.local.env` の対応する値を同じに更新してください。
 これら実ファイルは `.gitignore` で除外されるため、GitHubには上がりません。
 
+### センサー原本から1件を再現する（local 限定）
+
+別のデータがない専用の Compose プロジェクトを使う。Bash、curl 7.82 以上、jq、Python 3 が必要。
+上記のテンプレートを使い、`deploy/env/local.env` の `KAEDE_API_SHARED_TOKEN` に
+この検証専用のランダムな値を設定する（例 `openssl rand -hex 32`）。
+既存のローカル環境とポートが重ならないこと、Docker が手元のマシンに接続していることを確認する。
+
+```bash
+set -eo pipefail
+export ENV=local PROJECT_NAME="okarin-seed-$(date +%s)"
+echo "$PROJECT_NAME"  # 片付けまで控えておく
+dc() { docker compose --env-file ./deploy/env/local.env -p "$PROJECT_NAME" -f docker/compose.yml -f docker/compose.local.yml "$@"; }
+dc up -d --wait postgres seaweedfs
+make db-up
+make storage-init
+dc up -d --build --wait kaede nozomi
+ORG=$(dc exec -T postgres sh -c 'psql -XAtq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+INSERT INTO organizations(name) VALUES ('Local seed') RETURNING id;
+SQL
+)
+echo "$ORG"
+make db-seed-local ORG_ID="$ORG"
+```
+
+seed は既存の組織に建物・1階・歩行者を各1件作る。失敗時は一括でロールバックする。
+表示された ID とパスを控え、次の変数に転記する。地図は 4000 px 四方、0.05 m/px の白紙を使う。
+
+```bash
+FLOOR='floor_id の値'
+PED='pedestrian_id の値'
+MAP='image_object_path の値'
+printf '%s' '<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="4000"><rect width="4000" height="4000" fill="white"/></svg>' |
+  dc --profile tools run --rm -T storage-bootstrap sh -ec '
+    export AWS_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION="$S3_REGION"
+    aws --endpoint-url "$S3_ENDPOINT" s3 cp - "s3://$S3_BUCKET/$1" --content-type image/svg+xml
+  ' sh "$MAP"
+```
+
+付属の加速度・角速度 CSV からセンサー値と相対時刻のみを取り出し、架空の基準日時を使う。
+別の原本を使う場合も `contracts/data-types/{acce,gyro}.v1.json` に合わせ、
+同じ時間原点で単調非減少のナノ秒、正の Unix ミリ秒、3軸の数値を用意する。
+端末情報や元のメタデータは送らない。
+
+```bash
+API=http://localhost:8080/api
+TOKEN=$(sed -n 's/^KAEDE_API_SHARED_TOKEN=//p' deploy/env/local.env)
+api() { curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" "$@"; }
+tmp=$(mktemp -d)
+python3 - "$tmp" <<'PY'
+import csv,sys
+from pathlib import Path
+for sensor, name in [('Accelerometer','acce'),('Gyroscope','gyro')]:
+    with open('sample-csv/input/90steps_turn_elevator/'+sensor+'.csv') as f, open(Path(sys.argv[1])/(name+'.csv'),'w') as out:
+        rows=csv.reader(f)
+        next(rows)
+        print('timestamp_ns,wall_time_ms,x,y,z',file=out)
+        for seconds,x,y,z in rows:
+            t=1+float(seconds)
+            print(round(t*1e9),1700000000000+round(t*1e3),x,y,z,sep=',',file=out)
+PY
+api --json "{
+  \"floor_id\":\"$FLOOR\",\"pedestrian_id\":\"$PED\",
+  \"assets\":[{\"data_type\":\"acce\",\"schema_version\":\"1\",\"format\":\"csv\"},
+            {\"data_type\":\"gyro\",\"schema_version\":\"1\",\"format\":\"csv\"}],
+  \"constraints\":[{\"seq\":0,\"point_type\":\"start\",\"x\":2000,\"y\":2000,\"direction\":90}]
+}" "$API/recordings/init" > "$tmp/init.json"
+RID=$(jq -er .recording_id "$tmp/init.json")
+echo "$RID"
+for type in acce gyro; do
+  url=$(jq -er --arg t "$type" '.available_assets[] | select(.data_type==$t) | .object_upload_url' "$tmp/init.json")
+  curl -fsS -H 'Content-Type: text/csv' -T "$tmp/$type.csv" "$url"
+done
+curl -fsS -X PUT --json '{"schema_version":1,"recording_start_wall_time_ms":1700000000000}' "$(jq -er .upload_urls.metadata "$tmp/init.json")"
+api -X POST "$API/recordings/$RID/complete-upload"
+api "$API/recordings/$RID" | jq .
+```
+
+`RID` を控え、詳細の `upload_status` が `ready`、両資産の `validation_status` が
+`valid` であることを確認する。次に PDR を1回実行する。歩行データ一覧は利用者の
+組織セッションが必要なため、ここではサービス用トークンで測位実行一覧と詳細を確認する。
+
+```bash
+runs="$API/organizations/$ORG/positioning-analysis-runs"
+api -H "Idempotency-Key: local-$RID" --json "{\"recording_ids\":[\"$RID\"],\"pipeline_ids\":[\"pdr\"],\"parameters_by_pipeline\":{}}" "$runs" >"$tmp/run.json" || { cat "$tmp/run.json"; exit 1; }
+RUN=$(jq -er .analysis_run_id "$tmp/run.json")
+echo "$RUN"
+api "$runs" | jq .
+api "$runs/$RUN" | jq .
+```
+
+一覧に `RUN` があり、詳細の対象が `RID` と一致し、最終的に `result_trajectory_id` が
+返ることを確認する。処理中なら数秒後に詳細の GET だけ繰り返す。
+Mio で確認する場合はこのローカル組織の manager または owner として認証し、
+歩行データ一覧で同じ収録 ID を確認する。seed の歩行者はログイン用アカウントではない。
+
+終了時は `dc ps` と `echo "$PROJECT_NAME"` で今回新設した専用プロジェクトであること、
+他のデータがないことを確認する。**以下の down は指定プロジェクトの全ボリュームを消す**。
+普段の local や共有環境では実行しない。再現を繰り返すときは新しいプロジェクトで最初から開始する。
+
+```bash
+dc ps
+echo "$PROJECT_NAME"
+[[ "$PROJECT_NAME" =~ ^okarin-seed-[0-9]+$ ]] && dc down --volumes
+rm -f "$tmp"/{acce.csv,gyro.csv,init.json,run.json}
+rmdir "$tmp"
+```
+
 ### test / staging / production の環境変数
 
 - `deploy/env/test.env.example` をベースに test 用の共通 env 実ファイルを作成してください。
