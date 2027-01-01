@@ -238,9 +238,12 @@ export const listTrajectoriesByRecordingIdPaginated = async (
 
 export const listTrajectoriesByOrganizationIdPaginated = async (
   organizationId: string,
-  options: PaginationOptions,
+  options: PaginationOptions & { floor_id?: string; status?: string },
   executor: DbExecutor = db
 ): Promise<TrajectoryPageRows> => {
+  let countQuery = activeTrajectoriesQuery(executor)
+    .select(({ fn }) => fn.countAll<string>().as('count'))
+    .where('organization_id', '=', organizationId)
   let rowsQuery = activeTrajectoriesWithExecutionQuery(executor)
     .select(
       sql<string>`to_char(trajectories.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
@@ -252,6 +255,14 @@ export const listTrajectoriesByOrganizationIdPaginated = async (
     .orderBy('trajectories.id', 'desc')
     .limit(options.limit + 1)
 
+  if (options.floor_id) {
+    rowsQuery = rowsQuery.where('trajectories.floor_id', '=', options.floor_id)
+    countQuery = countQuery.where('floor_id', '=', options.floor_id)
+  }
+  if (options.status) {
+    rowsQuery = rowsQuery.where('trajectories.status', '=', options.status)
+    countQuery = countQuery.where('status', '=', options.status)
+  }
   if (options.cursor) {
     rowsQuery = rowsQuery.where(
       sql<boolean>`(trajectories.created_at, trajectories.id) < (${options.cursor.createdAt}::timestamptz, ${options.cursor.id}::uuid)`
@@ -260,10 +271,7 @@ export const listTrajectoriesByOrganizationIdPaginated = async (
 
   const [rawRows, countRow] = await Promise.all([
     rowsQuery.execute(),
-    activeTrajectoriesQuery(executor)
-      .select(({ fn }) => fn.countAll<string>().as('count'))
-      .where('organization_id', '=', organizationId)
-      .executeTakeFirstOrThrow(),
+    countQuery.executeTakeFirstOrThrow(),
   ])
 
   return {

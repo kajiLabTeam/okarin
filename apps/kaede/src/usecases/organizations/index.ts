@@ -3,6 +3,7 @@ import type {
   BuildingDetailResponse,
   OrganizationBuildingListItemResponse,
 } from '../../schemas/buildings.js'
+import type { TrajectoryStatus } from '../../schemas/common.js'
 import type { FloorResponse } from '../../schemas/floors.js'
 import type {
   ApproveOrganizationCreationRequestRequest,
@@ -516,7 +517,7 @@ const toOrganizationTrajectoryResponse = (
 export const listOrganizationTrajectoriesForSession = async (
   sessionToken: string | undefined,
   organizationId: string,
-  query: PaginationQuery,
+  query: PaginationQuery & { floor_id?: string; status?: TrajectoryStatus },
   executor?: DbExecutor
 ): Promise<
   | {
@@ -543,7 +544,7 @@ export const listOrganizationTrajectoriesForSession = async (
   const pageRows = await listTrajectoriesByOrganizationIdPaginated(
     organizationId,
     {
-      limit: query.limit,
+      ...query,
       cursor: cursorResult?.value ?? null,
     },
     executor
