@@ -396,7 +396,10 @@ const mapPointSchema = z
       description: 'フロア座標系での Y 座標',
     }),
     timestamp: z.number().int().min(0).openapi({
-      description: '系列内の時刻',
+      description: '系列内の点番号（0始まり）',
+    }),
+    timestamp_s: finiteNumberSchema.optional().openapi({
+      description: '経過時間（秒）',
     }),
   })
   .openapi('TrajectoryMapPoint')

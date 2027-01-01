@@ -63,6 +63,7 @@ const parseAnalyzedResultCsv = (
   }
 
   const headers = parseCsvLine(lines[0] ?? '')
+  const timeIndex = headers.indexOf('timestamp_s')
   const xIndex = headers.indexOf('x')
   const yIndex = headers.indexOf('y')
 
@@ -77,6 +78,8 @@ const parseAnalyzedResultCsv = (
 
   for (const [lineIndex, line] of lines.slice(1).entries()) {
     const cells = parseCsvLine(line)
+    const rawTime = cells[timeIndex]?.trim()
+    const seconds = rawTime ? Number(rawTime) : NaN
     const x = Number(cells[xIndex])
     const y = Number(cells[yIndex])
 
@@ -89,6 +92,7 @@ const parseAnalyzedResultCsv = (
 
     points.push({
       timestamp: lineIndex,
+      ...(Number.isFinite(seconds) ? { timestamp_s: seconds } : {}),
       x,
       y,
     })
