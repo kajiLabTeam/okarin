@@ -106,7 +106,7 @@ describe('getTrajectoryMapData', () => {
         data_type: 'analyzed',
         points: [
           { timestamp: 0, x: 10, y: 20 },
-          { timestamp: 1, x: 11, y: 21.5 },
+          { timestamp: 1, timestamp_s: 0.5, x: 11, y: 21.5 },
         ],
       },
     })
