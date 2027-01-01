@@ -73,6 +73,21 @@ describe('updateOrganizationBeacon', () => {
     }))
   })
 
+  it('編集後に移動または更新されたビーコンを上書きしない', async () => {
+    for (const expected of [
+      { expected_floor_id: '55555555-4555-4555-8555-555555555555' },
+      { expected_updated_at: '2025-12-01T00:00:00.000Z' },
+    ]) {
+      expect(
+        await updateOrganizationBeacon(actor, organizationId, beaconId, {
+          ...expected,
+          pixel_x: 12,
+        })
+      ).toMatchObject({ ok: false, error: { type: 'BEACON_CONFLICT' } })
+    }
+    expect(updateBeaconMock).not.toHaveBeenCalled()
+  })
+
   it('移設では同一IDのまま位置のみ更新し、競合を呼び出し側へ返す', async () => {
     const move = { floor_id: '55555555-5555-4555-8555-555555555555', pixel_x: 200, pixel_y: 0 }
     expect(await updateOrganizationBeacon(actor, organizationId, beaconId, move)).toMatchObject({

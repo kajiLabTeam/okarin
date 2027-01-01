@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 import type { Insertable, Selectable, Updateable } from 'kysely'
 import type { PaginationOptions } from '../../schemas/pagination.js'
 import type { Beacons } from '../db/generated.js'
@@ -121,6 +122,10 @@ export const updateBeacon = async (current: Beacon, patch: BeaconUpdate) =>
       .where('id', '=', current.id)
       .where('organization_id', '=', current.organization_id)
       .where('floor_id', '=', current.floor_id)
+      // The JSON response and pg Date expose milliseconds, while PostgreSQL stores microseconds.
+      .where(
+        sql<boolean>`date_trunc('milliseconds', updated_at) = ${current.updated_at}::timestamptz`
+      )
       .where('deleted_at', 'is', null)
       .returningAll()
       .executeTakeFirst()

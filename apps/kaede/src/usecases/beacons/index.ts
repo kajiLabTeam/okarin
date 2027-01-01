@@ -162,6 +162,12 @@ export const updateOrganizationBeacon = async (
   if (!auth.ok) return { ok: false, error: auth.error } as const
   const current = await findBeacon(organizationId, beaconId)
   if (!current) return { ok: false, error: { type: 'BEACON_NOT_FOUND', beaconId } as const }
+  if (
+    (payload.expected_floor_id && payload.expected_floor_id !== current.floor_id) ||
+    (payload.expected_updated_at &&
+      Date.parse(payload.expected_updated_at) !== current.updated_at.getTime())
+  )
+    return { ok: false, error: { type: 'BEACON_CONFLICT' } } as const
   const config =
     payload.uuid !== undefined ||
     payload.major !== undefined ||
