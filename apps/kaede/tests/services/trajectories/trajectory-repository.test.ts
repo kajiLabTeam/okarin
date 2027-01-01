@@ -297,6 +297,19 @@ describe('trajectory repository', () => {
       db
     )
 
+    for (const [floor_id, status, total] of [
+      [fixtureA.floor.id, 'completed', 3],
+      [fixtureB.floor.id, 'completed', 0],
+      [fixtureA.floor.id, 'failed', 0],
+    ] as const) {
+      const page = await listTrajectoriesByOrganizationIdPaginated(
+        fixtureA.organization.id,
+        { limit: 1, cursor: null, floor_id, status },
+        db
+      )
+      expect(page.totalCount).toBe(total)
+      expect(page.rows).toHaveLength(Math.min(2, total))
+    }
     const first = await listTrajectoriesByOrganizationIdPaginated(
       fixtureA.organization.id,
       { limit: 2, cursor: null },

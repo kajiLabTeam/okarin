@@ -13,6 +13,21 @@ vi.mock('../../usecases/organizations/index.js', () => ({
 const organizationId = '11111111-1111-4111-8111-111111111111'
 
 describe('GET /api/organizations/:organizationId/trajectories', () => {
+  it('階と状態を検証して渡す', async () => {
+    const app = createRouteTestApp('/organizations', registerListOrganizationTrajectoriesRoute)
+    const path = `/api/organizations/${organizationId}/trajectories`
+    expect((await app.request(path + '?status=unknown')).status).toBe(400)
+    listOrganizationTrajectoriesForSessionMock.mockResolvedValue({
+      ok: true,
+      value: { trajectories: [], pagination: { next_cursor: null, total_count: 0 } },
+    })
+    await app.request(path + '?floor_id=' + organizationId + '&status=completed')
+    expect(listOrganizationTrajectoriesForSessionMock).toHaveBeenCalledWith(
+      undefined,
+      organizationId,
+      { limit: 20, floor_id: organizationId, status: 'completed' }
+    )
+  })
   beforeEach(() => {
     vi.clearAllMocks()
   })

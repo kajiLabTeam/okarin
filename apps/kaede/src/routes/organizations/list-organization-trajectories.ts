@@ -1,6 +1,6 @@
 import { createRoute } from '@hono/zod-openapi'
 import type { OpenAPIHono } from '@hono/zod-openapi'
-import { errorResponseSchema } from '../../schemas/common.js'
+import { errorResponseSchema, uuidSchema, trajectoryStatusSchema } from '../../schemas/common.js'
 import { organizationIdParamsSchema } from '../../schemas/organizations.js'
 import { paginationQuerySchema } from '../../schemas/pagination.js'
 import { organizationTrajectoriesResponseSchema } from '../../schemas/trajectories.js'
@@ -16,7 +16,10 @@ export const registerListOrganizationTrajectoriesRoute = (app: OpenAPIHono) => {
     description: 'organization 内 trajectory 一覧を取得する',
     request: {
       params: organizationIdParamsSchema,
-      query: paginationQuerySchema,
+      query: paginationQuerySchema.extend({
+        floor_id: uuidSchema.optional(),
+        status: trajectoryStatusSchema.optional(),
+      }),
     },
     responses: {
       200: {
