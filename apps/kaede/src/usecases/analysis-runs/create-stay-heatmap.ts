@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node'
 import { getCallbackRuntimeConfig } from '../../config/runtime.js'
 import type { RequestActor } from '../../middleware/request-actor-context.js'
 import type { CreateStayHeatmapRequest } from '../../schemas/analysis-runs.js'
@@ -181,7 +180,7 @@ export const createStayHeatmap = async (
       callback: { url: callbackUrl(), token },
     }
   } catch (error) {
-    Sentry.captureException(error)
+    console.error('Failed to prepare stay heatmap', error)
     await markAnalysisRunFailed(processing.id, 'ANALYSIS_PREPARATION_FAILED')
     return {
       ok: false,
@@ -193,7 +192,7 @@ export const createStayHeatmap = async (
     const accepted = await submitStayHeatmapAnalyzeRequest(request)
     if (accepted.analysis_run_id !== processing.id) throw new Error('unexpected analysis run id')
   } catch (error) {
-    Sentry.captureException(error)
+    console.error('Failed to submit stay heatmap', error)
     await markAnalysisRunFailed(processing.id, 'NOZOMI_REQUEST_FAILED')
     return {
       ok: false,

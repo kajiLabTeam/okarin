@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/node'
 import { randomUUID } from 'node:crypto'
 import type { RequestActor } from '../../middleware/request-actor-context.js'
 import type { CreateFloorRequest, FloorResponse } from '../../schemas/floors.js'
@@ -167,11 +166,7 @@ export const createFloor = async (
     try {
       await deleteFloorMapObject(imageObjectPath)
     } catch (cleanupError) {
-      Sentry.captureException(cleanupError, {
-        extra: {
-          objectKey: imageObjectPath,
-        },
-      })
+      console.error('Failed to clean up new floor map', cleanupError)
     }
 
     throw error
